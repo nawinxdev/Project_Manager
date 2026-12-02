@@ -104,15 +104,42 @@ function mapToDTO(record: PrismaProjectWithRelations): ProjectDTO {
   };
 }
 
+function extractProjectNumber(title: string): number | null {
+  const match = title.match(/(?:^|\bproject\s*#?\s*)(\d+)/i);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+function compareProjectsLowToHigh(a: ProjectDTO, b: ProjectDTO): number {
+  const numA = extractProjectNumber(a.title);
+  const numB = extractProjectNumber(b.title);
+
+  if (numA !== null && numB !== null && numA !== numB) {
+    return numA - numB;
+  }
+  if (numA !== null && numB === null) return -1;
+  if (numA === null && numB !== null) return 1;
+
+  const createdDiff =
+    new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  if (createdDiff !== 0) return createdDiff;
+
+  return a.title.localeCompare(b.title, undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
+
 export class ProjectRepository {
   async findAll(status?: ProjectStatus): Promise<ProjectDTO[]> {
     const prisma = getPrisma();
     const records = await prisma.project.findMany({
       where: status ? { status } : undefined,
       include: projectInclude,
-      orderBy: { updatedAt: "desc" },
+      orderBy: { createdAt: "asc" },
     });
-    return records.map(mapToDTO);
+    return records.map(mapToDTO).sort(compareProjectsLowToHigh);
   }
 
   async findById(id: string): Promise<ProjectDTO | null> {
