@@ -7,11 +7,16 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   CheckSquare,
+  Circle,
+  FileText,
   Lightbulb,
+  Loader2,
   MessageSquareText,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -30,7 +35,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import type { ProjectDTO } from "@/types/project";
+import type { ParsedMarkdownProjectDTO, ProjectDTO } from "@/types/project";
 
 export function NewProjectClient() {
   const router = useRouter();
@@ -38,6 +43,9 @@ export function NewProjectClient() {
   const [initialStatus, setInitialStatus] = useState<"planned" | "active">(
     "planned"
   );
+  const [overview, setOverview] = useState("");
+  const [techStack, setTechStack] = useState("");
+  const [detailedExplanation, setDetailedExplanation] = useState("");
 
   const [featuresText, setFeaturesText] = useState("");
   const [conceptsText, setConceptsText] = useState("");
@@ -49,8 +57,149 @@ export function NewProjectClient() {
     value: string;
   } | null>(null);
 
+  // Markdown AI import state
+  const [markdownInput, setMarkdownInput] = useState("");
+  const [analyzingMd, setAnalyzingMd] = useState(false);
+  const [mdError, setMdError] = useState<string | null>(null);
+  const [mdNotice, setMdNotice] = useState<string | null>(null);
+  const [extractedProjects, setExtractedProjects] = useState<
+    ParsedMarkdownProjectDTO[]
+  >([]);
+  const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [bulkCreating, setBulkCreating] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState("");
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function loadParsedProjectIntoForm(parsed: ParsedMarkdownProjectDTO) {
+    setTitle(parsed.title);
+    setOverview(parsed.overview);
+    setTechStack(parsed.techStack.join(", "));
+    setDetailedExplanation(parsed.detailedExplanation);
+    setFeaturesText(parsed.features);
+    setConceptsText(parsed.concepts);
+    setTodos(parsed.todos);
+    setError(null);
+    setMdNotice(
+      `Loaded "${parsed.title}" into the form below. Review or edit any field, then click Create project.`
+    );
+  }
+
+  async function handleAnalyzeMarkdown() {
+    const trimmed = markdownInput.trim();
+    if (trimmed.length < 10) {
+      setMdError("Paste your project or roadmap Markdown before analyzing.");
+      return;
+    }
+
+    setAnalyzingMd(true);
+    setMdError(null);
+    setMdNotice(null);
+    setExtractedProjects([]);
+    setSelectedIndices([]);
+
+    try {
+      const res = await fetch("/api/projects/parse-markdown", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markdown: trimmed }),
+      });
+
+      const payload = (await res.json()) as {
+        status: string;
+        data?: { projects: ParsedMarkdownProjectDTO[] };
+        message?: string;
+      };
+
+      if (!res.ok || !payload.data?.projects?.length) {
+        throw new Error(
+          payload.message || "Could not analyze Markdown with Gemini."
+        );
+      }
+
+      const found = payload.data.projects;
+      if (found.length === 1) {
+        loadParsedProjectIntoForm(found[0]);
+      } else {
+        setExtractedProjects(found);
+        setSelectedIndices(found.map((_, i) => i));
+        setMdNotice(
+          `Gemini extracted ${found.length} projects from your Markdown. Create them all at once or load any single project into the form.`
+        );
+      }
+    } catch (err) {
+      setMdError(
+        err instanceof Error ? err.message : "Could not analyze Markdown."
+      );
+    } finally {
+      setAnalyzingMd(false);
+    }
+  }
+
+  function toggleSelectedProject(index: number) {
+    setSelectedIndices((prev) =>
+      prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index]
+    );
+  }
+
+  async function handleBulkCreate() {
+    const targets = selectedIndices
+      .sort((a, b) => a - b)
+      .map((i) => extractedProjects[i])
+      .filter(Boolean);
+
+    if (targets.length === 0 || bulkCreating) return;
+
+    setBulkCreating(true);
+    setMdError(null);
+
+    try {
+      for (let i = 0; i < targets.length; i += 1) {
+        const item = targets[i];
+        setBulkProgress(`Creating project ${i + 1} of ${targets.length}...`);
+
+        const res = await fetch("/api/projects", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: item.title,
+            status: initialStatus,
+            overview: item.overview,
+            techStack: item.techStack,
+            detailedExplanation: item.detailedExplanation,
+            learningGoals: item.features
+              ? [{ text: item.features, completed: false }]
+              : [],
+            concepts: item.concepts ? [item.concepts] : [],
+            pendingTasks: item.todos.map((text) => ({
+              text,
+              completed: false,
+            })),
+          }),
+        });
+
+        if (!res.ok) {
+          const errPayload = (await res.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          throw new Error(
+            errPayload.message ||
+              `Failed while creating "${item.title}" (${i + 1}/${targets.length}).`
+          );
+        }
+      }
+
+      router.push("/");
+      router.refresh();
+    } catch (err) {
+      setMdError(
+        err instanceof Error ? err.message : "Could not import projects."
+      );
+      setBulkCreating(false);
+      setBulkProgress("");
+    }
+  }
 
   function addTodo() {
     const trimmed = todoInput.trim();
@@ -90,6 +239,10 @@ export function NewProjectClient() {
     const trimmedFeatures = featuresText.trim();
     const trimmedConcepts = conceptsText.trim();
     const finalTodos = todoInput.trim() ? [...todos, todoInput.trim()] : todos;
+    const parsedStack = techStack
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     setSubmitting(true);
     setError(null);
@@ -101,6 +254,9 @@ export function NewProjectClient() {
         body: JSON.stringify({
           title: trimmedTitle,
           status: initialStatus,
+          overview: overview.trim(),
+          techStack: parsedStack,
+          detailedExplanation: detailedExplanation.trim(),
           learningGoals: trimmedFeatures
             ? [{ text: trimmedFeatures, completed: false }]
             : [],
@@ -152,9 +308,208 @@ export function NewProjectClient() {
             New project
           </h1>
           <p className="text-sm text-muted-foreground">
-            Saved in Supabase PostgreSQL and synced to a local Markdown file.
+            Paste a Markdown spec or roadmap to auto-categorize with Gemini, or
+            fill in the fields manually.
           </p>
         </div>
+
+        {/* 0. Import & Analyze from Markdown (Gemini) */}
+        <Card className="border-primary/30">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Sparkles className="size-4 text-primary" />
+              <CardTitle>Import from Markdown with Gemini</CardTitle>
+            </div>
+            <CardDescription>
+              Paste a single project spec or a multi-project roadmap (.md).
+              Gemini will categorize Features, Concepts, Todo list, Tech stack,
+              and Project Analysis automatically.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel htmlFor="markdown-import-input" className="sr-only">
+                Paste Markdown
+              </FieldLabel>
+              <Textarea
+                id="markdown-import-input"
+                rows={5}
+                value={markdownInput}
+                onChange={(e) => setMarkdownInput(e.target.value)}
+                placeholder="Paste your Markdown project or roadmap here..."
+                className="font-mono text-xs leading-relaxed"
+                disabled={analyzingMd || bulkCreating}
+              />
+            </Field>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <FileText className="size-3.5" />
+                Supports single projects or full multi-project roadmaps
+              </span>
+              <div className="flex items-center gap-2">
+                {markdownInput.trim() && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setMarkdownInput("");
+                      setExtractedProjects([]);
+                      setSelectedIndices([]);
+                      setMdError(null);
+                      setMdNotice(null);
+                    }}
+                    disabled={analyzingMd || bulkCreating}
+                  >
+                    Clear
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleAnalyzeMarkdown()}
+                  disabled={analyzingMd || bulkCreating}
+                >
+                  {analyzingMd ? (
+                    <Loader2
+                      data-icon="inline-start"
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <Sparkles data-icon="inline-start" />
+                  )}
+                  {analyzingMd ? "Analyzing with Gemini..." : "Analyze with Gemini"}
+                </Button>
+              </div>
+            </div>
+
+            {mdError && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertDescription>{mdError}</AlertDescription>
+              </Alert>
+            )}
+
+            {mdNotice && (
+              <Alert>
+                <Sparkles className="text-primary" />
+                <AlertDescription>{mdNotice}</AlertDescription>
+              </Alert>
+            )}
+
+            {extractedProjects.length > 1 && (
+              <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">
+                    Extracted projects ({selectedIndices.length}/
+                    {extractedProjects.length} selected)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() =>
+                        setSelectedIndices(
+                          selectedIndices.length === extractedProjects.length
+                            ? []
+                            : extractedProjects.map((_, i) => i)
+                        )
+                      }
+                      disabled={bulkCreating}
+                    >
+                      {selectedIndices.length === extractedProjects.length
+                        ? "Deselect all"
+                        : "Select all"}
+                    </Button>
+                  </div>
+                </div>
+
+                <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto pr-1">
+                  {extractedProjects.map((item, idx) => {
+                    const checked = selectedIndices.includes(idx);
+                    return (
+                      <li
+                        key={`extracted-${idx}`}
+                        className={cn(
+                          "flex items-start justify-between gap-3 rounded-md border px-3 py-2.5 text-sm transition-colors",
+                          checked
+                            ? "border-primary/40 bg-card"
+                            : "border-border bg-background/60 opacity-75"
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectedProject(idx)}
+                          disabled={bulkCreating}
+                          className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                        >
+                          {checked ? (
+                            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
+                          ) : (
+                            <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                          )}
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <span className="font-semibold text-foreground">
+                              {item.title}
+                            </span>
+                            {item.overview && (
+                              <span className="line-clamp-2 text-xs text-muted-foreground">
+                                {item.overview}
+                              </span>
+                            )}
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              <Badge variant="secondary">
+                                {item.todos.length} todos
+                              </Badge>
+                              {item.techStack.slice(0, 3).map((tech) => (
+                                <Badge key={tech} variant="outline">
+                                  {tech}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                        </button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => loadParsedProjectIntoForm(item)}
+                          disabled={bulkCreating}
+                          className="shrink-0"
+                        >
+                          Load in form
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void handleBulkCreate()}
+                    disabled={bulkCreating || selectedIndices.length === 0}
+                  >
+                    {bulkCreating ? (
+                      <Loader2
+                        data-icon="inline-start"
+                        className="animate-spin"
+                      />
+                    ) : (
+                      <Plus data-icon="inline-start" />
+                    )}
+                    {bulkCreating
+                      ? bulkProgress || "Creating projects..."
+                      : `Create ${selectedIndices.length} selected ${selectedIndices.length === 1 ? "project" : "projects"}`}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
           {/* 1. Project Details */}
@@ -220,6 +575,35 @@ export function NewProjectClient() {
                     </button>
                   </div>
                 </Field>
+
+                {(overview || techStack || detailedExplanation) && (
+                  <>
+                    <Field>
+                      <FieldLabel htmlFor="project-overview-input">
+                        Overview (AI analyzed)
+                      </FieldLabel>
+                      <Textarea
+                        id="project-overview-input"
+                        rows={2}
+                        value={overview}
+                        onChange={(e) => setOverview(e.target.value)}
+                        placeholder="Short project summary"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="project-stack-input">
+                        Tech stack (comma-separated)
+                      </FieldLabel>
+                      <Input
+                        id="project-stack-input"
+                        type="text"
+                        value={techStack}
+                        onChange={(e) => setTechStack(e.target.value)}
+                        placeholder="Next.js, TypeScript, PostgreSQL, Redis"
+                      />
+                    </Field>
+                  </>
+                )}
               </FieldGroup>
             </CardContent>
           </Card>

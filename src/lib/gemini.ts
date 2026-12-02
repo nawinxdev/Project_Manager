@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { ExternalServiceError } from "@/lib/errors";
 import type { GithubRepoContext } from "@/lib/github";
-import type { ProjectDTO } from "@/types/project";
+import type { ParsedMarkdownProjectDTO, ProjectDTO } from "@/types/project";
 
 export interface GeminiAnalysisResult {
   overview: string;
@@ -157,4 +157,161 @@ export function buildFallbackExplanation(
   ].join("\n");
 
   return { overview, techStack, detailedExplanation };
+}
+
+export async function parseMarkdownProjectsWithGemini(
+  markdown: string
+): Promise<ParsedMarkdownProjectDTO[]> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new ExternalServiceError(
+      "GEMINI_API_KEY is not configured. Add a Gemini API key in your environment variables to analyze Markdown.",
+      503
+    );
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+
+  const prompt = [
+    "You are an expert AI and systems engineering architect.",
+    "A developer pasted a Markdown document describing either a single project or a multi-project learning roadmap.",
+    "Extract EVERY distinct project from the Markdown and categorize it into structured fields for a Project Manager app.",
+    "",
+    "Rules:",
+    "1. If the Markdown contains multiple numbered or titled projects (e.g. Project 01, Project 02, ...), return ALL of them in order (up to 20 projects). If it describes a single project, return an array with 1 project.",
+    "2. title: Clean project title (max 120 chars, e.g. 'Project 01: Smart Project & Task Management System').",
+    "3. overview: 2-3 crisp sentences describing the project's objective, difficulty/level, and what the developer will build.",
+    "4. features: A clean, readable plain-text comment block summarizing all product Features and AI Integration items for this project (use short bullet lines with '- ' or concise paragraphs; no Markdown headings).",
+    "5. concepts: A clean, readable plain-text comment block summarizing all AI Concepts and System Design Concepts to learn for this project (use short bullet lines with '- ' or concise paragraphs; no Markdown headings).",
+    "6. todos: An actionable array of 6 to 15 concrete todo tasks tailored to this project — synthesize the project's key features, Expected Deliverables, and any Reusable Project Completion Checklist / engineering documentation steps mentioned in the Markdown.",
+    "7. techStack: Up to 10 concrete technologies/frameworks/databases mentioned in the project or roadmap (e.g. Next.js, Node.js, TypeScript, PostgreSQL, Redis, Gemini, Docker).",
+    "8. detailedExplanation: A concise, well-structured Markdown analysis for the project detail page with sections: '### Objective & Scope', '### Architecture & Key Trade-offs', and '### Expected Deliverables'.",
+    "",
+    "--- BEGIN USER MARKDOWN ---",
+    markdown.slice(0, 80_000),
+    "--- END USER MARKDOWN ---",
+  ].join("\n");
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            projects: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: {
+                    type: Type.STRING,
+                    description: "Project title (max 120 characters)",
+                  },
+                  overview: {
+                    type: Type.STRING,
+                    description: "2-3 sentence summary of the project",
+                  },
+                  features: {
+                    type: Type.STRING,
+                    description:
+                      "Readable comment block listing project features and AI integrations",
+                  },
+                  concepts: {
+                    type: Type.STRING,
+                    description:
+                      "Readable comment block listing AI and System Design concepts",
+                  },
+                  todos: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description:
+                      "Actionable todo list items combining deliverables and checklist steps",
+                  },
+                  techStack: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: "Concrete technologies for this project",
+                  },
+                  detailedExplanation: {
+                    type: Type.STRING,
+                    description:
+                      "Structured Markdown analysis of the project architecture and deliverables",
+                  },
+                },
+                required: [
+                  "title",
+                  "overview",
+                  "features",
+                  "concepts",
+                  "todos",
+                  "techStack",
+                  "detailedExplanation",
+                ],
+              },
+            },
+          },
+          required: ["projects"],
+        },
+      },
+    });
+
+    const rawText = response.text;
+    if (!rawText) {
+      throw new ExternalServiceError(
+        "Gemini returned an empty response while analyzing Markdown.",
+        502
+      );
+    }
+
+    const parsed = JSON.parse(rawText) as {
+      projects?: Partial<ParsedMarkdownProjectDTO>[];
+    };
+
+    if (!Array.isArray(parsed.projects) || parsed.projects.length === 0) {
+      throw new ExternalServiceError(
+        "Gemini could not extract any projects from the provided Markdown.",
+        502
+      );
+    }
+
+    return parsed.projects
+      .slice(0, 20)
+      .map((item, idx) => ({
+        title: (item.title?.trim() || `Imported Project ${idx + 1}`).slice(
+          0,
+          120
+        ),
+        overview: (item.overview?.trim() || "").slice(0, 1500),
+        features: (item.features?.trim() || "").slice(0, 10_000),
+        concepts: (item.concepts?.trim() || "").slice(0, 10_000),
+        todos: Array.isArray(item.todos)
+          ? item.todos
+              .map((t) => (typeof t === "string" ? t.trim() : ""))
+              .filter(Boolean)
+              .slice(0, 50)
+          : [],
+        techStack: Array.isArray(item.techStack)
+          ? item.techStack
+              .map((t) => (typeof t === "string" ? t.trim() : ""))
+              .filter(Boolean)
+              .slice(0, 20)
+          : [],
+        detailedExplanation: (item.detailedExplanation?.trim() || "").slice(
+          0,
+          50_000
+        ),
+      }));
+  } catch (err) {
+    if (err instanceof ExternalServiceError) {
+      throw err;
+    }
+    const detail = err instanceof Error ? err.message : "Unknown Gemini error";
+    throw new ExternalServiceError(
+      `Gemini Markdown analysis failed: ${detail}`,
+      502
+    );
+  }
 }

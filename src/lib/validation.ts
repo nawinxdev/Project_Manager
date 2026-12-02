@@ -13,9 +13,20 @@ export const createProjectSchema = z.object({
     .min(1, "Project title is required")
     .max(120, "Project title must be 120 characters or fewer"),
   status: z.enum(["planned", "active"]).optional().default("planned"),
+  overview: z.string().max(1500).optional().default(""),
+  detailedExplanation: z.string().max(50_000).optional().default(""),
+  techStack: z.array(z.string().trim().min(1).max(60)).max(30).optional().default([]),
   concepts: z.array(z.string().trim().min(1).max(10_000)).max(50).default([]),
   learningGoals: z.array(checklistItemInputSchema).max(50).default([]),
   pendingTasks: z.array(checklistItemInputSchema).max(100).default([]),
+});
+
+export const parseMarkdownSchema = z.object({
+  markdown: z
+    .string()
+    .trim()
+    .min(10, "Paste at least 10 characters of Markdown to analyze")
+    .max(100_000, "Markdown input must be 100,000 characters or fewer"),
 });
 
 export const updateProjectSchema = z

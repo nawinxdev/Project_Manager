@@ -141,6 +141,9 @@ export class ProjectRepository {
         slug,
         title: input.title,
         status: initialStatus,
+        overview: input.overview ?? "",
+        detailedExplanation: input.detailedExplanation ?? "",
+        techStack: input.techStack ?? [],
         startedAt: initialStatus === "active" ? new Date() : null,
         concepts: input.concepts ?? [],
         learningGoals: {

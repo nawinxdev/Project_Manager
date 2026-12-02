@@ -43,9 +43,22 @@ export interface ProjectDTO {
 export interface CreateProjectInput {
   title: string;
   status?: "planned" | "active";
+  overview?: string;
+  detailedExplanation?: string;
+  techStack?: string[];
   concepts?: string[];
   learningGoals: { text: string; completed?: boolean }[];
   pendingTasks: { text: string; completed?: boolean }[];
+}
+
+export interface ParsedMarkdownProjectDTO {
+  title: string;
+  overview: string;
+  features: string;
+  concepts: string;
+  todos: string[];
+  techStack: string[];
+  detailedExplanation: string;
 }
 
 export interface UpdateProjectInput {
