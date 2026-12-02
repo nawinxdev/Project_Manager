@@ -1,0 +1,76 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ProjectStatus {
+  planned
+  active
+  completed
+}
+
+model Project {
+  id                  String        @id @default(uuid()) @db.Uuid
+  slug                String        @unique
+  title               String
+  status              ProjectStatus @default(active)
+  overview            String        @default("")
+  detailedExplanation String        @default("") @map("detailed_explanation")
+  techStack           String[]      @default([]) @map("tech_stack")
+  concepts            String[]      @default([])
+
+  githubUrl           String?       @map("github_url")
+  githubOwner         String?       @map("github_owner")
+  githubRepo          String?       @map("github_repo")
+  githubAvatarUrl     String?       @map("github_avatar_url")
+  githubStars         Int?          @map("github_stars")
+  githubForks         Int?          @map("github_forks")
+  githubLanguage      String?       @map("github_language")
+  githubLanguages     String[]      @default([]) @map("github_languages")
+  githubTopics        String[]      @default([]) @map("github_topics")
+  githubDefaultBranch String?       @map("github_default_branch")
+  githubAnalyzedAt    DateTime?     @map("github_analyzed_at") @db.Timestamptz(6)
+
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt           DateTime?     @map("started_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  completedAt         DateTime?     @map("completed_at") @db.Timestamptz(6)
+
+  learningGoals       LearningGoal[]
+  pendingTasks        PendingTask[]
+
+  @@index([status, updatedAt(sort: Desc)], map: "idx_projects_status_updated")
+  @@map("projects")
+}
+
+model LearningGoal {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  text      String
+  completed Boolean  @default(false)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder], map: "idx_learning_goals_project_order")
+  @@map("learning_goals")
+}
+
+model PendingTask {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  text      String
+  completed Boolean  @default(false)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder], map: "idx_pending_tasks_project_order")
+  @@map("pending_tasks")
+}

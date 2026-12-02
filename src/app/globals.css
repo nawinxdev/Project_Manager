@@ -1,0 +1,214 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Light mode — clean drafting sheet palette */
+:root {
+  color-scheme: light;
+  --background: #f7f8fa;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f6;
+  --secondary-foreground: #0f172a;
+  --muted: #eef2f6;
+  --muted-foreground: #475569;
+  --accent: #e2e8f0;
+  --accent-foreground: #0f172a;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --success: #047857;
+  --success-foreground: #ffffff;
+  --warning: #b45309;
+  --warning-foreground: #fffbeb;
+  --border: #cbd5e1;
+  --input: #cbd5e1;
+  --ring: #1d4ed8;
+  --radius: 0.625rem;
+}
+
+/* Target style: Dark Mode (OLED) — true black #000000 canvas, #121212 cards, #0A0E27 midnight-blue surfaces, electric blue & emerald accents */
+.dark {
+  color-scheme: dark;
+  --background: #000000;
+  --foreground: #f8fafc;
+  --card: #121212;
+  --card-foreground: #f8fafc;
+  --popover: #121212;
+  --popover-foreground: #f8fafc;
+  --primary: #0070f3;
+  --primary-foreground: #ffffff;
+  --secondary: #0a0e27;
+  --secondary-foreground: #e2e8f0;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: #141a33;
+  --accent-foreground: #f8fafc;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --success: #22c55e;
+  --success-foreground: #052e16;
+  --warning: #ffd700;
+  --warning-foreground: #1c1917;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #3898ff;
+}
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-heading: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+/* Readable Markdown prose inside project dossiers (semantic tokens only) */
+.dossier-prose {
+  max-width: 72ch;
+  color: var(--foreground);
+  line-height: 1.7;
+  font-size: 0.975rem;
+}
+
+.dossier-prose h1,
+.dossier-prose h2,
+.dossier-prose h3,
+.dossier-prose h4 {
+  color: var(--foreground);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin-top: 1.5em;
+  margin-bottom: 0.6em;
+  line-height: 1.3;
+}
+
+.dossier-prose h1 {
+  font-size: 1.5rem;
+}
+
+.dossier-prose h2 {
+  font-size: 1.25rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.dossier-prose h3 {
+  font-size: 1.08rem;
+}
+
+.dossier-prose p {
+  margin-top: 0.75em;
+  margin-bottom: 0.75em;
+}
+
+.dossier-prose ul,
+.dossier-prose ol {
+  margin-top: 0.65em;
+  margin-bottom: 0.85em;
+  padding-left: 1.4rem;
+}
+
+.dossier-prose ul {
+  list-style-type: disc;
+}
+
+.dossier-prose ol {
+  list-style-type: decimal;
+}
+
+.dossier-prose li {
+  margin-top: 0.3rem;
+  margin-bottom: 0.3rem;
+}
+
+.dossier-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background-color: var(--muted);
+  color: var(--foreground);
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.25rem;
+  border: 1px solid var(--border);
+}
+
+.dossier-prose pre {
+  font-family: var(--font-mono);
+  background-color: var(--secondary);
+  color: var(--secondary-foreground);
+  border: 1px solid var(--border);
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.dossier-prose pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+}
+
+.dossier-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dossier-prose blockquote {
+  border-left: 3px solid var(--primary);
+  padding-left: 1rem;
+  color: var(--muted-foreground);
+  margin: 1rem 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
