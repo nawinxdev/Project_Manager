@@ -3,6 +3,12 @@ import { ExternalServiceError } from "@/lib/errors";
 import type { GithubRepoContext } from "@/lib/github";
 import type { ParsedMarkdownProjectDTO, ProjectDTO } from "@/types/project";
 
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+function getGeminiModel(): string {
+  return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
 export interface GeminiAnalysisResult {
   overview: string;
   techStack: string[];
@@ -67,7 +73,7 @@ export async function analyzeRepositoryWithGemini(
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: getGeminiModel(),
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -194,7 +200,7 @@ export async function parseMarkdownProjectsWithGemini(
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: getGeminiModel(),
       contents: prompt,
       config: {
         responseMimeType: "application/json",

@@ -9,6 +9,8 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Circle,
   FileText,
   Lightbulb,
@@ -66,6 +68,7 @@ export function NewProjectClient() {
     ParsedMarkdownProjectDTO[]
   >([]);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const [bulkCreating, setBulkCreating] = useState(false);
   const [bulkProgress, setBulkProgress] = useState("");
 
@@ -426,67 +429,151 @@ export function NewProjectClient() {
                   </div>
                 </div>
 
-                <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto pr-1">
+                <ul className="flex max-h-96 flex-col gap-2 overflow-y-auto pr-1">
                   {extractedProjects.map((item, idx) => {
                     const checked = selectedIndices.includes(idx);
+                    const isExpanded = expandedIndex === idx;
                     return (
                       <li
                         key={`extracted-${idx}`}
                         className={cn(
-                          "flex items-start justify-between gap-3 rounded-md border px-3 py-2.5 text-sm transition-colors",
+                          "flex flex-col gap-2.5 rounded-md border px-3 py-2.5 text-sm transition-colors",
                           checked
                             ? "border-primary/40 bg-card"
                             : "border-border bg-background/60 opacity-75"
                         )}
                       >
-                        <button
-                          type="button"
-                          onClick={() => toggleSelectedProject(idx)}
-                          disabled={bulkCreating}
-                          className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
-                        >
-                          {checked ? (
-                            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
-                          ) : (
-                            <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                          )}
-                          <div className="flex min-w-0 flex-1 flex-col gap-1">
-                            <span className="font-semibold text-foreground">
-                              {item.title}
-                            </span>
-                            {item.overview && (
-                              <span className="line-clamp-2 text-xs text-muted-foreground">
-                                {item.overview}
-                              </span>
+                        <div className="flex items-start justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleSelectedProject(idx)}
+                            disabled={bulkCreating}
+                            className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                          >
+                            {checked ? (
+                              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
+                            ) : (
+                              <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                             )}
-                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                              <Badge variant="secondary">
-                                {item.todos.length} todos
-                              </Badge>
-                              {item.techStack.slice(0, 3).map((tech) => (
-                                <Badge key={tech} variant="outline">
-                                  {tech}
+                            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                              <span className="font-semibold text-foreground">
+                                {item.title}
+                              </span>
+                              {item.overview && (
+                                <span className="line-clamp-2 text-xs text-muted-foreground">
+                                  {item.overview}
+                                </span>
+                              )}
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <Badge variant="secondary">
+                                  {item.todos.length} todos
                                 </Badge>
-                              ))}
+                                {item.techStack.slice(0, 3).map((tech) => (
+                                  <Badge key={tech} variant="outline">
+                                    {tech}
+                                  </Badge>
+                                ))}
+                              </div>
                             </div>
+                          </button>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              onClick={() =>
+                                setExpandedIndex(isExpanded ? null : idx)
+                              }
+                              disabled={bulkCreating}
+                            >
+                              {isExpanded ? (
+                                <ChevronUp data-icon="inline-start" />
+                              ) : (
+                                <ChevronDown data-icon="inline-start" />
+                              )}
+                              {isExpanded ? "Hide" : "Preview"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => loadParsedProjectIntoForm(item)}
+                              disabled={bulkCreating}
+                            >
+                              Load in form
+                            </Button>
                           </div>
-                        </button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          onClick={() => loadParsedProjectIntoForm(item)}
-                          disabled={bulkCreating}
-                          className="shrink-0"
-                        >
-                          Load in form
-                        </Button>
+                        </div>
+
+                        {isExpanded && (
+                          <div className="flex flex-col gap-2.5 border-t border-border pt-2.5 text-xs">
+                            {item.features && (
+                              <div className="flex flex-col gap-1">
+                                <span className="font-semibold text-foreground">
+                                  Features
+                                </span>
+                                <p className="whitespace-pre-wrap rounded border border-border bg-muted/40 p-2 text-muted-foreground">
+                                  {item.features}
+                                </p>
+                              </div>
+                            )}
+                            {item.concepts && (
+                              <div className="flex flex-col gap-1">
+                                <span className="font-semibold text-foreground">
+                                  Concepts
+                                </span>
+                                <p className="whitespace-pre-wrap rounded border border-border bg-muted/40 p-2 text-muted-foreground">
+                                  {item.concepts}
+                                </p>
+                              </div>
+                            )}
+                            {item.todos.length > 0 && (
+                              <div className="flex flex-col gap-1">
+                                <span className="font-semibold text-foreground">
+                                  Todo list ({item.todos.length})
+                                </span>
+                                <ul className="list-disc pl-4 text-muted-foreground">
+                                  {item.todos.map((todo, tIdx) => (
+                                    <li key={`preview-todo-${idx}-${tIdx}`}>
+                                      {todo}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </li>
                     );
                   })}
                 </ul>
 
-                <div className="flex items-center justify-end gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span>Import stage:</span>
+                    <Button
+                      type="button"
+                      variant={
+                        initialStatus === "planned" ? "secondary" : "ghost"
+                      }
+                      size="xs"
+                      onClick={() => setInitialStatus("planned")}
+                      disabled={bulkCreating}
+                    >
+                      Planned
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={
+                        initialStatus === "active" ? "secondary" : "ghost"
+                      }
+                      size="xs"
+                      onClick={() => setInitialStatus("active")}
+                      disabled={bulkCreating}
+                    >
+                      In progress
+                    </Button>
+                  </div>
                   <Button
                     type="button"
                     size="sm"
